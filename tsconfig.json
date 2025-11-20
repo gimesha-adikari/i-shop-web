@@ -19,8 +19,18 @@
       }
     ],
     "paths": {
-      "@/*": ["./*"]
+      "@/*": ["src/*"],
+      "@/app/*": ["src/app/*"],
+      "@/core/*": ["src/core/*"],
+      "@/features/*": ["src/features/*"],
+      "@/infra/*": ["src/infra/*"],
+      "@/lib/*": ["src/lib/*"],
+      "@/shared/*": ["src/shared/*"],
+      "@/store/*": ["src/store/*"],
+      "@/components/*": ["src/shared/components/*"],
+      "@/utils/*": ["src/utils/*"]
     }
+
   },
   "include": [
     "next-env.d.ts",
