@@ -1,79 +1,83 @@
-/* eslint-disable @typescript-eslint/no-explicit-any */
 import { create } from "zustand";
-import { storage } from "@/utils/storage";
+import { AuthService } from "@/infra/services/auth.service";
+import type { UserResponse } from "@/features/auth/interfaces/dto";
 
-type User = {
-    id?: number;
-    email?: string;
-    fullName?: string;
-    role?: string;
-    [k: string]: any;
-};
+type MaybeUser = UserResponse | null;
 
 type AuthState = {
+    user: MaybeUser;
     accessToken: string | null;
-    refreshToken: string | null;
-    user: User | null;
     consoleLogged: boolean;
-    setTokens: (access: string, refresh?: string | null) => void;
-    setUser: (u: User | null) => void;
+    initialized: boolean;
+
+    setTokens: (access: string | null) => void;
+    setUser: (u: MaybeUser) => void;
     setConsoleLogged: (v: boolean) => void;
+    setInitialized: (v: boolean) => void;
+
     clearAuth: () => void;
+    loadFromCookies: () => Promise<void>;
     isAdmin: () => boolean;
 };
 
-const initialAccess = typeof window !== "undefined" ? storage.get("accessToken") : null;
-const initialRefresh = typeof window !== "undefined" ? storage.get("refreshToken") : null;
-const initialUser = typeof window !== "undefined" ? storage.get("user") : null;
-const initialConsole = typeof window !== "undefined" ? storage.get("consoleLogged") === true : false;
 
 export const useAuthStore = create<AuthState>((set, get) => ({
-    accessToken: initialAccess,
-    refreshToken: initialRefresh,
-    user: initialUser,
-    consoleLogged: initialConsole,
+    user: null,
+    accessToken: null,
+    consoleLogged: false,
+    initialized: false,
 
-    setTokens: (access, refresh = null) => {
-        set(() => ({ accessToken: access, refreshToken: refresh }));
-
-        if (access) storage.set("accessToken", access);
-        else storage.remove("accessToken");
-
-        if (refresh) storage.set("refreshToken", refresh);
-        else storage.remove("refreshToken");
+    // In Model A we do not actually use the access token, but
+    // we keep this for backwards compatibility so existing calls won't break.
+    setTokens: (access) => {
+        set({ accessToken: access ?? null });
     },
 
     setUser: (u) => {
-        set(() => ({ user: u }));
-        if (u) storage.set("user", u);
-        else storage.remove("user");
+        set({ user: u });
     },
 
     setConsoleLogged: (v) => {
-        set(() => ({ consoleLogged: v }));
-        if (v) storage.set("consoleLogged", true);
-        else storage.remove("consoleLogged");
+        set({ consoleLogged: v });
+    },
+
+    setInitialized: (v) => {
+        set({ initialized: v });
     },
 
     clearAuth: () => {
-        set(() => ({
-            accessToken: null,
-            refreshToken: null,
+        set({
             user: null,
+            accessToken: null,
             consoleLogged: false,
-        }));
+            // we *have* checked auth, and know there is no logged-in user
+            initialized: true,
+        });
+    },
 
-        storage.remove("accessToken");
-        storage.remove("refreshToken");
-        storage.remove("user");
-        storage.remove("consoleLogged");
+    // Used by AdminGuard (and can be used anywhere else)
+    // to bootstrap user from cookies via /auth/me.
+    loadFromCookies: async () => {
+        const svc = new AuthService();
+        try {
+            const resp = await svc.me();
+            const user = (resp as any)?.userDto ?? resp;
+
+            if (user) {
+                get().setUser(user);
+                set({ initialized: true });
+                return;
+            }
+            get().clearAuth();
+        } catch {
+            get().clearAuth();
+        }
     },
 
     isAdmin: () => {
         const u = get().user;
         if (!u) return false;
-        const role = (u.role || "").toUpperCase();
-        return role.includes("ADMIN") || role.includes("SUPERADMIN");
+        return String(u.role ?? "").toUpperCase().includes("ADMIN");
     },
 }));
 

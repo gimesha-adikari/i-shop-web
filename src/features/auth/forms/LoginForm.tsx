@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useEffect } from "react";
+import { useState, useEffect, FormEvent } from "react";
 import { AuthService } from "@/infra/services/auth.service";
 import Button from "@/shared/components/ui/Button";
 import TextField from "@/shared/components/forms/TextField";
@@ -10,7 +10,6 @@ import { useAuthStore } from "@/store/auth.store";
 
 export default function LoginForm() {
     const router = useRouter();
-    const setTokens = useAuthStore((s) => s.setTokens);
     const setUser = useAuthStore((s) => s.setUser);
 
     const [form, setForm] = useState({
@@ -18,41 +17,40 @@ export default function LoginForm() {
         password: "",
     });
 
-    const [errors, setErrors] = useState<any>({});
+    const [errors, setErrors] = useState<Record<string, string>>({});
     const [backendError, setBackendError] = useState("");
     const [loading, setLoading] = useState(false);
 
-    function setField(key: string, value: string) {
+    function setField(key: "usernameOrEmail" | "password", value: string) {
         setForm((prev) => ({ ...prev, [key]: value }));
     }
 
     function validateUsernameOrEmail(v: string) {
         if (!v) return "Username or email is required.";
-
         const isEmail = v.includes("@");
-        if (isEmail && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(v)) return "Enter a valid email.";
-
-        if (!isEmail && !/^[a-zA-Z0-9._-]{3,}$/i.test(v)) return "Invalid username.";
-
+        if (isEmail && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(v))
+            return "Invalid email.";
+        if (!isEmail && !/^[a-zA-Z0-9._-]{3,}$/i.test(v))
+            return "Invalid username.";
         return "";
     }
 
     function validatePassword(v: string) {
         if (!v) return "Password is required.";
-        if (v.length < 4) return "Minimum 4 characters required.";
+        if (v.length < 4) return "Minimum 4 characters.";
         return "";
     }
 
     useEffect(() => {
-        const e: any = {};
-        e.usernameOrEmail = validateUsernameOrEmail(form.usernameOrEmail);
-        e.password = validatePassword(form.password);
-        setErrors(e);
+        setErrors({
+            usernameOrEmail: validateUsernameOrEmail(form.usernameOrEmail),
+            password: validatePassword(form.password),
+        });
     }, [form]);
 
     const isValid = Object.values(errors).every((e) => e === "");
 
-    async function submit(e: any) {
+    async function submit(e: FormEvent) {
         e.preventDefault();
         if (!isValid || loading) return;
 
@@ -61,20 +59,24 @@ export default function LoginForm() {
 
         try {
             const service = new AuthService();
-            const res = await service.login({
+            const user = await service.login({
                 usernameOrEmail: form.usernameOrEmail,
                 password: form.password,
             });
 
-            setTokens(res.accessToken, res.refreshToken);
-            setUser(res.userDto);
-
-            router.push("/");
+            if (user) {
+                setUser(user);
+                router.push("/");
+            } else {
+                setBackendError("Login succeeded, but user data unavailable.");
+            }
         } catch (err: any) {
-            setBackendError(err?.response?.data?.message ?? "Login failed");
+            setBackendError(
+                err?.response?.data?.message ?? "Login failed"
+            );
+        } finally {
+            setLoading(false);
         }
-
-        setLoading(false);
     }
 
     return (
@@ -84,7 +86,6 @@ export default function LoginForm() {
                 value={form.usernameOrEmail}
                 onChange={(v) => setField("usernameOrEmail", v)}
                 error={errors.usernameOrEmail}
-                hint="You can use either your username or email address."
             />
 
             <PasswordField
@@ -94,7 +95,9 @@ export default function LoginForm() {
                 error={errors.password}
             />
 
-            {backendError && <p className="text-red-500 text-sm">{backendError}</p>}
+            {backendError && (
+                <p className="text-red-500 text-sm">{backendError}</p>
+            )}
 
             <Button type="submit" disabled={!isValid || loading}>
                 {loading ? "Logging in..." : "Login"}

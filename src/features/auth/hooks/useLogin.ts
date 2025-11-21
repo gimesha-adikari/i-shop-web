@@ -4,29 +4,37 @@ import { useAuthStore } from "@/store/auth.store";
 import { useRouter } from "next/navigation";
 
 export function useLogin() {
-    const auth = new AuthService();
-    const setTokens = useAuthStore((s) => s.setTokens);
     const setUser = useAuthStore((s) => s.setUser);
     const router = useRouter();
 
     const [loading, setLoading] = useState(false);
     const [error, setError] = useState<string | null>(null);
 
-    const login = useCallback(async (payload: LoginRequest) => {
-        setLoading(true);
-        setError(null);
-        try {
-            const resp = await auth.login(payload);
-            setTokens(resp.accessToken, resp.refreshToken ?? null);
-            if (resp.user) setUser(resp.user);
-            router.replace("/dashboard");
-        } catch (err: any) {
-            setError(err?.response?.data?.message ?? err?.message ?? "Login failed");
-            throw err;
-        } finally {
-            setLoading(false);
-        }
-    }, []);
+    const login = useCallback(
+        async (payload: LoginRequest) => {
+            setLoading(true);
+            setError(null);
+
+            try {
+                const auth = new AuthService();
+                const user = await auth.login(payload);
+                if (user) {
+                    setUser(user);
+                }
+                router.replace("/dashboard");
+            } catch (err: any) {
+                const msg =
+                    err?.response?.data?.message ??
+                    err?.message ??
+                    "Login failed";
+                setError(msg);
+                throw err;
+            } finally {
+                setLoading(false);
+            }
+        },
+        [router, setUser]
+    );
 
     return { login, loading, error };
 }
